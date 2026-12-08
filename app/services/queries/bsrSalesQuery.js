@@ -28,10 +28,10 @@ async function fetchBsrSales(params, session) {
     'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
     'x-requested-with': 'XMLHttpRequest',
     cookie: session.cookie || '',
-    'user-agent': config.sellerSprite.userAgent,
-    'sec-ch-ua': '"Not)A;Brand";v="8", "Chromium";v="138", "Google Chrome";v="138"',
-    'sec-ch-ua-mobile': '?0',
-    'sec-ch-ua-platform': '"macOS"'
+    'user-agent': session.userAgent,
+    'sec-ch-ua': session['sec-ch-ua'],
+    'sec-ch-ua-mobile': session['sec-ch-ua-mobile'],
+    'sec-ch-ua-platform': session['sec-ch-ua-platform'],
   };
 
   return upstreamClient.post(

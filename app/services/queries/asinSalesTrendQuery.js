@@ -17,13 +17,13 @@ async function fetchAsinSalesTrend(params, session) {
 
   const headers = {
     accept: 'application/json, text/plain, */*',
-    'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6',
+    'accept-language': session.acceptLanguage || 'zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6',
     'content-type': 'application/x-www-form-urlencoded;charset=UTF-8',
     cookie: session.cookie || '',
-    'user-agent': config.sellerSprite.userAgent,
-    'sec-ch-ua': '"Not)A;Brand";v="8", "Chromium";v="138", "Google Chrome";v="138"',
-    'sec-ch-ua-mobile': '?0',
-    'sec-ch-ua-platform': '"macOS"'
+    'user-agent': session.userAgent,
+    'sec-ch-ua': session['sec-ch-ua'],
+    'sec-ch-ua-mobile': session['sec-ch-ua-mobile'],
+    'sec-ch-ua-platform': session['sec-ch-ua-platform'],
   };
   return upstreamClient.post(
     `${config.sellerSprite.baseUrl}${config.sellerSprite.chartMonthlyPath}`,

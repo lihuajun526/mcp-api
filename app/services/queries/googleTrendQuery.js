@@ -20,13 +20,13 @@ async function fetchGoogleTrend(params, session) {
     cookie: session.cookie || '',
     priority: 'u=1, i',
     // referer: `${config.sellerSprite.baseUrl}/v2/keyword-research`,
-    'sec-ch-ua': '"Not)A;Brand";v="8", "Chromium";v="138", "Google Chrome";v="138"',
-    'sec-ch-ua-mobile': '?0',
-    'sec-ch-ua-platform': '"macOS"',
+    'user-agent': session.userAgent,
+    'sec-ch-ua': session['sec-ch-ua'],
+    'sec-ch-ua-mobile': session['sec-ch-ua-mobile'],
+    'sec-ch-ua-platform': session['sec-ch-ua-platform'],
     'sec-fetch-dest': 'empty',
     'sec-fetch-mode': 'cors',
     'sec-fetch-site': 'same-origin',
-    'user-agent': config.sellerSprite.userAgent,
     'x-requested-with': 'XMLHttpRequest'
   };
 
