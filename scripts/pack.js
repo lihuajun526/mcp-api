@@ -28,7 +28,8 @@ const ITEMS = [
     'sql',
     'deploy',
     'package.json',
-    'README.md'
+    'README.md',
+    'apollo.cer'
 ];
 
 /** 复制时跳过的文件/目录名 */
@@ -52,6 +53,9 @@ const REQUIRED_MODULES = ['express', 'mysql2', 'ioredis', 'dotenv', 'axios', 'ch
 
 /** 需要混淆的应用源码目录（相对发布目录） */
 const OBFUSCATE_ITEMS = ['app'];
+
+/** 发布包必须包含的文件，缺失即视为打包失败（中间人 TLS 校验依赖该证书） */
+const REQUIRED_FILES = ['apollo.cer'];
 
 /**
  * javascript-obfuscator 配置
@@ -224,6 +228,13 @@ function main() {
 
     log('复制应用文件：');
     for (const item of ITEMS) copyItem(item);
+
+    for (const file of REQUIRED_FILES) {
+        if (!fs.existsSync(path.join(DIST, file))) {
+            throw new Error(`发布包缺少必需文件：${file}`);
+        }
+    }
+    log(`必需文件就绪（${REQUIRED_FILES.join(', ')}）`);
 
     installProdDeps();
     log('混淆应用源码：');

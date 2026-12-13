@@ -1,37 +1,18 @@
-const upstreamClient = require('../upstreamClient');
+const apolloClient = require('../apolloClient');
 const { sanitizeInternalFields } = require('../../toolResponse');
 const config = require('../../config');
 const cacheService = require('../cacheService');
 const billingService = require('../billingService');
-const sessionService = require('../sessionService');
 const { transformTrafficExtendResponse } = require('../../transformers/trafficExtendTransformer');
 const { retryOnUpstreamError } = require('../../utils/retry');
 
 const PROVIDER = 'SELLERSPRITE';
 const ENDPOINT_CODE = 'traffic_extend';
 
-async function fetchTrafficExtend(params, session) {
+async function fetchTrafficExtend(params) {
   // marketplace / order 仅供 transformer 使用，不发往上游
   const { marketplace, order, ...payload } = params;
-
-  const headers = {
-    accept: 'application/json, text/plain, */*',
-    'accept-language': session.acceptLanguage || 'zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6',
-    'content-type': 'application/json;charset=UTF-8',
-    cookie: session.cookie || '',
-    // referer: `${config.sellerSprite.baseUrl}/v3/traffic/extend/asin`,
-    'user-agent': session.userAgent,
-    'sec-ch-ua': session['sec-ch-ua'],
-    'sec-ch-ua-mobile': session['sec-ch-ua-mobile'],
-    'sec-ch-ua-platform': session['sec-ch-ua-platform'],
-  };
-
-  return upstreamClient.post(
-    `${config.sellerSprite.baseUrl}${config.sellerSprite.trafficExtendPath}`,
-    payload,
-    { headers, timeout: config.sellerSprite.timeoutMs },
-    { onSetCookie: (sc) => sessionService.syncSessionCookie(PROVIDER, session.field, session.cookie, sc) }
-  );
+  return apolloClient.post(config.sellerSprite.trafficExtendPath, payload);
 }
 
 async function queryTrafficExtend(user, params) {
@@ -40,10 +21,7 @@ async function queryTrafficExtend(user, params) {
     return cached;
   }
 
-  const raw = await retryOnUpstreamError(async () => {
-    const session = await sessionService.pickSession(PROVIDER);
-    return fetchTrafficExtend(params, session);
-  });
+  const raw = await retryOnUpstreamError(() => fetchTrafficExtend(params));
 
   const rawData = raw && raw.data ? raw.data : raw;
   const transformed = sanitizeInternalFields(transformTrafficExtendResponse(rawData, params));

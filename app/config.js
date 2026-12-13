@@ -48,6 +48,12 @@ module.exports = {
     userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36 Edg/154.0.0.0',
     timeoutMs: Number(process.env.SELLERSPRITE_TIMEOUT_MS || 10000)
   },
+  // 中间人（mitmproxy）：请求地址仍为上游地址，通过该正向代理转发
+  apollo: {
+    proxy: process.env.APOLLO_PROXY || 'socks5://47.107.40.96:6202',
+    timeoutMs: Number(process.env.APOLLO_TIMEOUT_MS || 10000),
+    certPath: process.env.APOLLO_CERT_PATH || path.join(process.cwd(), 'apollo.cer')
+  },
   // 卖家精灵官方 MCP 代理转发（补齐本地缺失工具）
   sellerSpriteMcp: {
     enabled: process.env.SELLERSPRITE_MCP_ENABLED !== 'false',

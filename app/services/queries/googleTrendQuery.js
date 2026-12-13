@@ -1,50 +1,36 @@
-const upstreamClient = require('../upstreamClient');
+const apolloClient = require('../apolloClient');
 const { sanitizeInternalFields } = require('../../toolResponse');
 const config = require('../../config');
 const cacheService = require('../cacheService');
 const billingService = require('../billingService');
-const sessionService = require('../sessionService');
 const { transformGoogleTrendResponse } = require('../../transformers/googleTrendTransformer');
 const { retryOnUpstreamError } = require('../../utils/retry');
 
 const PROVIDER = 'SELLERSPRITE';
 const ENDPOINT_CODE = 'google_trend';
 
-async function fetchGoogleTrend(params, session) {
+async function fetchGoogleTrend(params) {
   // marketplace 仅供 transformer 使用，不发往上游
   const { marketplace, ...upstreamParams } = params;
 
-  const headers = {
-    accept: 'application/json, text/javascript, */*; q=0.01',
-    'accept-language': session.acceptLanguage || 'zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6',
-    cookie: session.cookie || '',
-    priority: 'u=1, i',
-    // referer: `${config.sellerSprite.baseUrl}/v2/keyword-research`,
-    'user-agent': session.userAgent,
-    'sec-ch-ua': session['sec-ch-ua'],
-    'sec-ch-ua-mobile': session['sec-ch-ua-mobile'],
-    'sec-ch-ua-platform': session['sec-ch-ua-platform'],
-    'sec-fetch-dest': 'empty',
-    'sec-fetch-mode': 'cors',
-    'sec-fetch-site': 'same-origin',
-    'x-requested-with': 'XMLHttpRequest'
-  };
-
-  return upstreamClient.get(
-    `${config.sellerSprite.baseUrl}${config.sellerSprite.googleTrendPath}`,
-    { params: upstreamParams, headers, timeout: config.sellerSprite.timeoutMs },
-    { onSetCookie: (sc) => sessionService.syncSessionCookie(PROVIDER, session.field, session.cookie, sc) }
-  );
+  return apolloClient.get(config.sellerSprite.googleTrendPath, {
+    params: upstreamParams,
+    headers: {
+      accept: 'application/json, text/javascript, */*; q=0.01',
+      priority: 'u=1, i',
+      'sec-fetch-dest': 'empty',
+      'sec-fetch-mode': 'cors',
+      'sec-fetch-site': 'same-origin',
+      'x-requested-with': 'XMLHttpRequest'
+    }
+  });
 }
 
 async function queryGoogleTrend(user, params) {
   const cached = await cacheService.get(PROVIDER, ENDPOINT_CODE, params);
   if (cached) return cached;
 
-  const raw = await retryOnUpstreamError(async () => {
-    const session = await sessionService.pickSession(PROVIDER);
-    return fetchGoogleTrend(params, session);
-  });
+  const raw = await retryOnUpstreamError(() => fetchGoogleTrend(params));
 
   const rawData = raw && raw.data ? raw.data : raw;
   const transformed = sanitizeInternalFields(transformGoogleTrendResponse(rawData, params));

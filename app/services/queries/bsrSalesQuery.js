@@ -1,4 +1,4 @@
-const upstreamClient = require('../upstreamClient');
+const apolloClient = require('../apolloClient');
 const { sanitizeInternalFields } = require('../../toolResponse');
 const config = require('../../config');
 const cacheService = require('../cacheService');
@@ -10,7 +10,7 @@ const { retryOnUpstreamError } = require('../../utils/retry');
 const PROVIDER = 'SELLERSPRITE';
 const ENDPOINT_CODE = 'bsr_prediction';
 
-async function fetchBsrSales(params, session) {
+async function fetchBsrSales(params) {
   // marketplace 仅供 transformer 使用，不发往上游
   const { marketplace, ...fields } = params;
 
@@ -18,28 +18,15 @@ async function fetchBsrSales(params, session) {
   body.append('station', fields.station);
   body.append('cid', fields.cid);
   body.append('bsr', fields.bsr);
-  if (session.gtk) {
-    body.append('gtk', session.gtk);
-  }
+  body.append('gtk', await sessionService.pickGtk());
 
-  const headers = {
-    accept: 'application/json, text/javascript, */*; q=0.01',
-    'accept-language': session.acceptLanguage || 'zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6',
-    'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
-    'x-requested-with': 'XMLHttpRequest',
-    cookie: session.cookie || '',
-    'user-agent': session.userAgent,
-    'sec-ch-ua': session['sec-ch-ua'],
-    'sec-ch-ua-mobile': session['sec-ch-ua-mobile'],
-    'sec-ch-ua-platform': session['sec-ch-ua-platform'],
-  };
-
-  return upstreamClient.post(
-    `${config.sellerSprite.baseUrl}${config.sellerSprite.bsrSalesPath}`,
-    body.toString(),
-    { headers, timeout: config.sellerSprite.timeoutMs },
-    { onSetCookie: (sc) => sessionService.syncSessionCookie(PROVIDER, session.field, session.cookie, sc) }
-  );
+  return apolloClient.post(config.sellerSprite.bsrSalesPath, body.toString(), {
+    headers: {
+      accept: 'application/json, text/javascript, */*; q=0.01',
+      'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
+      'x-requested-with': 'XMLHttpRequest'
+    }
+  });
 }
 
 async function queryBsrSales(user, params) {
@@ -48,10 +35,7 @@ async function queryBsrSales(user, params) {
     return cached;
   }
 
-  const raw = await retryOnUpstreamError(async () => {
-    const session = await sessionService.pickSession(PROVIDER);
-    return fetchBsrSales(params, session);
-  });
+  const raw = await retryOnUpstreamError(() => fetchBsrSales(params));
   const transformed = sanitizeInternalFields(transformBsrSalesResponse(raw, params));
 
   const pricing = await billingService.getPricing(ENDPOINT_CODE);
