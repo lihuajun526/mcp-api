@@ -78,10 +78,14 @@ function checkEnvelope(data, url, options) {
   if (data.code === undefined || data.code === null) {
     return data;
   }
-  // 成功码：数字 0 / 200，或字符串 "OK" / "SUCCESS"（卖家精灵 Web 端通道使用字符串码）
+  // 成功码：默认数字 0 / 200，或字符串 "OK" / "SUCCESS"（卖家精灵 Web 端通道使用字符串码）；
+  // 部分数据源（如 SIF）用 1 表示成功，可通过 options.successCodes 显式声明。
   const raw = data.code;
-  const isSuccess = raw === 0 || raw === 200 || raw === '0' || raw === '200'
-    || (typeof raw === 'string' && ['OK', 'SUCCESS'].includes(raw.toUpperCase()));
+  const customCodes = options && Array.isArray(options.successCodes) ? options.successCodes : null;
+  const isSuccess = customCodes
+    ? customCodes.some((code) => code === raw || String(code) === String(raw))
+    : raw === 0 || raw === 200 || raw === '0' || raw === '200'
+      || (typeof raw === 'string' && ['OK', 'SUCCESS'].includes(raw.toUpperCase()));
   if (!isSuccess) {
     const msg = bodyMessage(data) || `错误码 ${data.code}`;
     throw new UpstreamError(`数据服务返回错误: ${msg}`, {

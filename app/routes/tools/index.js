@@ -20,6 +20,7 @@ const tools = [
   require('./productNodeTool'),
   require('./asinSalesTrendTool'),
   require('./categoryFirstTool'),
+  require('./productTimeMachineTool'),
   require('./userQuotaTool'),
 ];
 

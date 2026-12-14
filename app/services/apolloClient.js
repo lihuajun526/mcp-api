@@ -49,7 +49,7 @@ function loadCa() {
  * 构造 SocksProxyAgent：
  * - 通过 SOCKS5 隧道连接目标服务器（mitmproxy 监听模式）
  * - 使用 mitmproxy CA 验证其动态签发的证书，跳过主机名校验
- * - config.apollo.proxy 格式：socks5://host:port
+ * - config.apollo.proxy 格式：socks5h://host:port（必须用 socks5h，代理解析主机名以便 MITM）
  */
 function getAgent() {
   if (!socksAgent) {
@@ -72,7 +72,9 @@ function buildUrl(path) {
 }
 
 async function send(method, path, options = {}) {
-  const token = await sessionService.pickApolloToken();
+  // 允许调用方传入预先取好的 token（如 sifClient 需要同时用作 authorization），
+  // 避免同一次请求两次 pickApolloToken() 轮询出不同凭证。
+  const token = options.xToken !== undefined ? options.xToken : await sessionService.pickApolloToken();
   const timeoutMs = options.timeout || config.apollo.timeoutMs;
 
   // AbortController 保证超时覆盖整个请求生命周期（含 SOCKS5 握手阶段），
@@ -100,7 +102,8 @@ async function send(method, path, options = {}) {
   try {
     return await upstreamClient.request(axiosConfig, {
       expectHtml: options.expectHtml,
-      allowNullData: options.allowNullData
+      allowNullData: options.allowNullData,
+      successCodes: options.successCodes
     });
   } finally {
     clearTimeout(timer);

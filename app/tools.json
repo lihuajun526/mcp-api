@@ -2906,6 +2906,72 @@
     }
   },
   {
+    "name": "product_time_machine",
+    "description": "产品时光机：按关键词回溯最近 24 个月内指定月份的商品竞争格局。输入站点、关键词和可选月份，返回该关键词搜索结果中商品的上架时间、近30天销量、价格/评分、逐月销量历史、流量来源、自然/广告排名趋势等指标，适合分析季节性/节日型产品的历史爆发节奏、竞品更替与流量结构。month 为 yyyyMM（可选，仅支持最近24个月），指定时按该月回溯，不传则按最近7天；salesHistory 的 month 为 yyyyMM，monthSales 为所选月份销量（未指定 month 时为 null）。支持分页，每页固定 100 条（不支持自定义 size）；排序固定为按 nfScoreRatio 降序（不支持自定义排序）。鉴权由服务端处理，模型不要传递 API Key。返回字段：marketplace、keyword、month、page、size、total（上游命中商品总数）、pages、order{field,desc}、items（asin/title/imageUrl/category/dimension/price/rating/ratings/star/boughtInCurrentMonth/boughtInPastMonth/parentBoughtInPastMonth/isBestSeller/isCoupon/isLimitedTimeDeal/isLowest30/listedDate/listedDays/listedDuration/brand/brandUrl/isVariant/hasVariants/features/nfScoreRatio/salesHistory[{month,units}]/monthSales/traffic{total,natural,ad,spRec,sp,rec,brandVideo,brand,video,ac,er,tr,best{total,natural,ad,spRec,sp,rec,brandVideo,brand,video,ac},resources{rec,natural,sp,sb,sbv,bs}}/rankHistory{date,rank,adRank}）。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "marketplace": {
+          "type": "string",
+          "description": "亚马逊站点，仅支持 13 站：US/DE/UK/JP/CA/FR/ES/IT/AU/MX/AE/BR/SA",
+          "enum": [
+            "US",
+            "DE",
+            "UK",
+            "JP",
+            "CA",
+            "FR",
+            "ES",
+            "IT",
+            "AU",
+            "MX",
+            "AE",
+            "BR",
+            "SA"
+          ]
+        },
+        "keyword": {
+          "type": "string",
+          "description": "目标关键词，例如 balloon pump",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "month": {
+          "type": "string",
+          "description": "可选。查询月份，格式 yyyyMM，例如 202602；仅支持最近 24 个月，不传则按最近 7 天（monthSales 为 null）"
+        },
+        "page": {
+          "type": "integer",
+          "description": "页码，默认 1；每页固定 100 条",
+          "minimum": 1
+        },
+        "listedSinceRange": {
+          "type": "string",
+          "description": "可选。上架时间范围筛选，默认 all（不筛选），其他取值透传上游"
+        },
+        "listedSinceMonth": {
+          "type": "string",
+          "description": "可选。上架时间月份筛选，默认空字符串（不筛选），格式透传上游"
+        },
+        "returnFields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "可选。指定需要返回的字段列表，如 [\"keyword\",\"items\"]，可大幅降低上下文 Token 消耗；不传则返回全部字段。分页信息(page/size/total等)始终保留。"
+        }
+      },
+      "required": [
+        "marketplace",
+        "keyword"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
     "name": "user_quota",
     "description": "查询当前用户的剩余额度：返回剩余积分（credits）与每分钟调用上限（rateLimitQpm）。用于在调用其它数据接口前感知账户余量；额度查询本身不消耗积分、不产生调用记录。鉴权由服务端处理，模型不要传递 API Key。返回字段：credits（剩余积分）、rateLimitQpm（每分钟调用上限）。",
     "inputSchema": {

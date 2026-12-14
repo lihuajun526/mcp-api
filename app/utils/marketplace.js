@@ -58,6 +58,8 @@ const G_CORE_14 = [...G_CORE_10, 'BR', 'AU', 'SA', 'AE'];
 const G_CORE_13 = [...G_CORE_10, 'BR', 'AU', 'AE'];
 const G_CORE_12 = [...G_CORE_10, 'BR', 'AU'];
 const G_CORE_9 = ['US', 'JP', 'UK', 'DE', 'FR', 'IT', 'ES', 'CA', 'IN'];
+// SIF 支持的 13 站（产品时光机）
+const G_SIF_13 = ['US', 'DE', 'UK', 'JP', 'CA', 'FR', 'ES', 'IT', 'AU', 'MX', 'AE', 'BR', 'SA'];
 
 /**
  * 每个工具支持的 marketplace 枚举（权威口径）。
@@ -89,7 +91,9 @@ const TOOL_MARKETPLACES = {
   traffic_listing: G_CORE_12,
   traffic_listing_stat: G_CORE_12,
   // 9 站
-  keyword_conversion: G_CORE_9
+  keyword_conversion: G_CORE_9,
+  // SIF 13 站
+  product_time_machine: G_SIF_13
 };
 
 function paramError(message) {
@@ -177,6 +181,7 @@ module.exports = {
   G_CORE_12,
   G_CORE_13,
   G_CORE_14,
+  G_SIF_13,
   TOOL_MARKETPLACES,
   getToolMarketplaces,
   assertToolMarketplace,
