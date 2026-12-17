@@ -52,7 +52,8 @@ module.exports = {
   sif: {
     baseUrl: process.env.SIF_BASE_URL || 'https://www.sif.com',
     productPath: '/api/search/timemachine/product',
-    timeoutMs: Number(process.env.SIF_TIMEOUT_MS || 15000),
+    // 响应阶段超时（毫秒），跨境链路适当放宽
+    timeoutMs: Number(process.env.SIF_TIMEOUT_MS || 30000),
     machineId: process.env.SIF_MACHINE_ID || '',
     userAgent:
       process.env.SIF_USER_AGENT ||
@@ -62,8 +63,15 @@ module.exports = {
   apollo: {
     // socks5h：由代理解析主机名，mitmproxy 才能匹配 www.sif.com 等域名并注入 session
     proxy: process.env.APOLLO_PROXY || 'socks5h://47.107.40.96:6202',
-    timeoutMs: Number(process.env.APOLLO_TIMEOUT_MS || 10000),
-    certPath: process.env.APOLLO_CERT_PATH || path.join(process.cwd(), 'apollo.cer')
+    // 默认响应阶段超时（毫秒）：跨境链路适当放宽
+    timeoutMs: Number(process.env.APOLLO_TIMEOUT_MS || 20000),
+    // 连接阶段超时（毫秒）：TCP + SOCKS5 握手 + TLS 握手单独约束，避免建连卡住等满整个超时
+    connectTimeoutMs: Number(process.env.APOLLO_CONNECT_TIMEOUT_MS || 8000),
+    certPath: process.env.APOLLO_CERT_PATH || path.join(process.cwd(), 'apollo.cer'),
+    // 连接池参数：最大化复用跨境长连接，避免每次请求重复握手
+    keepAliveMsecs: Number(process.env.APOLLO_KEEPALIVE_MSECS || 30000),
+    maxSockets: Number(process.env.APOLLO_MAX_SOCKETS || 100),
+    maxFreeSockets: Number(process.env.APOLLO_MAX_FREE_SOCKETS || 64)
   },
   // 卖家精灵官方 MCP 代理转发（补齐本地缺失工具）
   sellerSpriteMcp: {

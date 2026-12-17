@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const crypto = require('crypto');
+const tls = require('tls');
 const { SocksProxyAgent } = require('socks-proxy-agent');
 const config = require('../config');
 const upstreamClient = require('./upstreamClient');
@@ -45,20 +46,95 @@ function loadCa() {
   return new crypto.X509Certificate(raw).toString();
 }
 
+const CONNECT_TIMEOUT_CODE = 'APOLLO_CONNECT_TIMEOUT';
+// 连接池中的空闲连接可能已被中间人/NAT 回收，这类连接级错误用新连接重放一次即可
+const STALE_SOCKET_ERROR_CODES = new Set(['ECONNRESET', 'EPIPE']);
+
+function connectTimeoutError() {
+  const err = new Error(`连接数据服务超时（>${config.apollo.connectTimeoutMs}ms）`);
+  err.code = CONNECT_TIMEOUT_CODE;
+  return err;
+}
+
+/** 等待 TLS 握手完成（socks-proxy-agent 返回 TLSSocket 时 TLS 握手尚未完成） */
+function waitTlsHandshake(socket) {
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      socket.removeListener('secureConnect', onSecure);
+      socket.removeListener('error', onError);
+      socket.removeListener('close', onClose);
+    };
+    const onSecure = () => { cleanup(); resolve(socket); };
+    const onError = (err) => { cleanup(); reject(err); };
+    const onClose = () => { cleanup(); reject(new Error('TLS 握手期间连接被关闭')); };
+    socket.once('secureConnect', onSecure);
+    socket.once('error', onError);
+    socket.once('close', onClose);
+  });
+}
+
+/**
+ * 带连接阶段超时的 SOCKS5 Agent：
+ * 把「TCP 连接 + SOCKS5 握手 + TLS 握手」限制在 connectTimeoutMs 内，
+ * 跨境链路抖动时快速失败，避免卡在建连阶段等满整个响应超时。
+ */
+class ApolloSocksAgent extends SocksProxyAgent {
+  constructor(uri, opts = {}) {
+    super(uri, opts);
+    this.connectTimeoutMs = Number(opts.connectTimeoutMs) || 8000;
+  }
+
+  async connect(req, opts) {
+    let timer;
+    let timedOut = false;
+    let socket;
+    const timeoutPromise = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        timedOut = true;
+        reject(connectTimeoutError());
+      }, this.connectTimeoutMs);
+      if (typeof timer.unref === 'function') timer.unref();
+    });
+    const connectPromise = super.connect(req, opts);
+    try {
+      socket = await Promise.race([connectPromise, timeoutPromise]);
+      if (opts.secureEndpoint && socket instanceof tls.TLSSocket) {
+        await Promise.race([waitTlsHandshake(socket), timeoutPromise]);
+      }
+      return socket;
+    } catch (err) {
+      if (timedOut) {
+        // 超时后底层连接可能稍后才建立，及时销毁避免泄漏
+        if (socket) socket.destroy();
+        connectPromise.then((lateSocket) => lateSocket.destroy(), () => {});
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}
+
 /**
  * 构造 SocksProxyAgent：
  * - 通过 SOCKS5 隧道连接目标服务器（mitmproxy 监听模式）
  * - 使用 mitmproxy CA 验证其动态签发的证书，跳过主机名校验
  * - config.apollo.proxy 格式：socks5h://host:port（必须用 socks5h，代理解析主机名以便 MITM）
+ * - 连接池：keepAlive + 显式池参数，最大化复用跨境长连接（跳过重复 TCP+SOCKS5+TLS 握手）
  */
 function getAgent() {
   if (!socksAgent) {
-    socksAgent = new SocksProxyAgent(config.apollo.proxy, {
+    socksAgent = new ApolloSocksAgent(config.apollo.proxy, {
       ca: loadCa(),
       rejectUnauthorized: true,
       // 中间人会动态签发上游域名证书：只校验证书链，不校验主机名
       checkServerIdentity: () => undefined,
-      keepAlive: true
+      keepAlive: true,
+      keepAliveMsecs: config.apollo.keepAliveMsecs,
+      maxSockets: config.apollo.maxSockets,
+      maxFreeSockets: config.apollo.maxFreeSockets,
+      scheduling: 'lifo',
+      connectTimeoutMs: config.apollo.connectTimeoutMs
     });
   }
   return socksAgent;
@@ -71,16 +147,18 @@ function buildUrl(path) {
   return `${base}${path.startsWith('/') ? path : `/${path}`}`;
 }
 
-async function send(method, path, options = {}) {
+async function sendOnce(method, path, options = {}) {
   // 允许调用方传入预先取好的 token（如 sifClient 需要同时用作 authorization），
   // 避免同一次请求两次 pickApolloToken() 轮询出不同凭证。
   const token = options.xToken !== undefined ? options.xToken : await sessionService.pickApolloToken();
-  const timeoutMs = options.timeout || config.apollo.timeoutMs;
+  // 响应阶段超时（options.timeout 或默认配置）；连接阶段超时由 ApolloSocksAgent 单独约束，
+  // 整体硬上限 = 连接超时 + 响应超时，避免建连缓慢时挤占响应预算或无限挂起。
+  const responseTimeoutMs = options.timeout || config.apollo.timeoutMs;
+  const totalTimeoutMs = config.apollo.connectTimeoutMs + responseTimeoutMs;
 
-  // AbortController 保证超时覆盖整个请求生命周期（含 SOCKS5 握手阶段），
-  // 防止代理不响应时请求无限挂起。
+  // AbortController 兜底整体硬上限（覆盖建连 + 响应全生命周期）
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timer = setTimeout(() => controller.abort(), totalTimeoutMs);
 
   const axiosConfig = {
     method,
@@ -90,7 +168,7 @@ async function send(method, path, options = {}) {
       ...(options.headers || {}),
       'x-token': token
     },
-    timeout: timeoutMs,
+    timeout: totalTimeoutMs,
     signal: controller.signal,
     httpsAgent: getAgent(),
     // 不设置 proxy：SOCKS5 由 httpsAgent（SocksProxyAgent）内部处理
@@ -107,6 +185,20 @@ async function send(method, path, options = {}) {
     });
   } finally {
     clearTimeout(timer);
+  }
+}
+
+async function send(method, path, options = {}) {
+  try {
+    return await sendOnce(method, path, options);
+  } catch (e) {
+    const cause = e && e.cause;
+    // 连接池里的空闲连接可能已被中间人/NAT 回收：连接级失败立即用新连接重放一次，
+    // 避免把失效连接暴露给业务层重试（重复轮询 token 等开销）
+    const isStaleSocket = cause && cause.isAxiosError && !cause.response
+      && STALE_SOCKET_ERROR_CODES.has(cause.code);
+    if (!isStaleSocket) throw e;
+    return sendOnce(method, path, options);
   }
 }
 

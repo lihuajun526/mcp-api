@@ -48,7 +48,9 @@ function hintForUpstreamCode(code, message) {
 
 function wrapAxiosError(e, url) {
   if (e && e.isAxiosError) {
-    if (e.code === 'ECONNABORTED') {
+    // ECONNABORTED：axios 超时；APOLLO_CONNECT_TIMEOUT：连接阶段（TCP+SOCKS5+TLS）超时；
+    // ERR_CANCELED：整体硬上限 AbortController 触发；ETIMEDOUT：系统级连接超时
+    if (['ECONNABORTED', 'APOLLO_CONNECT_TIMEOUT', 'ERR_CANCELED', 'ETIMEDOUT'].includes(e.code)) {
       return new UpstreamError('数据服务响应超时', { url, hint: TIMEOUT_HINT, cause: e });
     }
     if (!e.response) {
